@@ -124,14 +124,14 @@ install -d %{buildroot}%{_bindir}
 ln -s /opt/localsend_app/localsend_app %{buildroot}%{_bindir}/localsend_app
 
 %check
-desktop-file-validate %{buildroot}%{_datadir}/applications/localsend_app.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/org.localsend.localsend_app.desktop
 appstreamcli validate --no-net %{buildroot}%{_metainfodir}/org.localsend.localsend_app.metainfo.xml
 
 %files
 %license LICENSE
 %{_bindir}/localsend_app
 /opt/localsend_app/
-%{_datadir}/applications/localsend_app.desktop
+%{_datadir}/applications/org.localsend.localsend_app.desktop
 %{_datadir}/icons/hicolor/*/apps/localsend_app.png
 %{_metainfodir}/org.localsend.localsend_app.metainfo.xml
 # Release is %%autorelease. COPR builds this repo from an uploaded SRPM, where

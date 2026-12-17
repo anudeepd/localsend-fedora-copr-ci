@@ -24,7 +24,7 @@
   <url type="homepage">https://localsend.org/</url>
   <url type="bugtracker">https://github.com/localsend/localsend/issues</url>
   <url type="vcs-browser">https://github.com/localsend/localsend</url>
-  <launchable type="desktop-id">localsend_app.desktop</launchable>
+  <launchable type="desktop-id">org.localsend.localsend_app.desktop</launchable>
   <provides>
     <binary>localsend_app</binary>
   </provides>

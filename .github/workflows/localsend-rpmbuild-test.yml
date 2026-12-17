@@ -87,7 +87,7 @@ jobs:
           mkdir -p /tmp/rpmbuild-check
           cd /tmp/rpmbuild-check
           rpm2cpio "$rpm_file" | cpio -idmu --quiet
-          desktop-file-validate usr/share/applications/localsend_app.desktop
+          desktop-file-validate usr/share/applications/org.localsend.localsend_app.desktop
           appstreamcli validate --no-net usr/share/metainfo/org.localsend.localsend_app.metainfo.xml
       - name: Run rpmlint
         run: |
