@@ -1,0 +1,69 @@
+name: Monitor COPR build status
+
+on:
+  schedule:
+    # Nightly CI submits at 00:00 UTC. Check after COPR's 5-hour build timeout.
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  COPR_USERNAME: anudeepd
+  COPR_PROJECT: localsend
+  COPR_URL: https://copr.fedorainfracloud.org
+
+jobs:
+  check-builds:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install jq
+        run: sudo apt-get update -y && sudo apt-get install -y jq
+      - name: Check latest COPR build per package
+        run: |
+          set -euo pipefail
+          api="$COPR_URL/api_3"
+
+          fetch() {
+            url="$1"
+            for attempt in 1 2 3 4 5; do
+              if body=$(curl -fsS --http1.1 --connect-timeout 15 --max-time 60 "$url"); then
+                printf '%s' "$body"
+                return 0
+              fi
+              rc=$?
+              echo "COPR API request failed (curl rc=$rc), attempt $attempt/5: $url" >&2
+              sleep $((attempt * 5))
+            done
+            return 1
+          }
+
+          packages=$(fetch "$api/package/list?ownername=$COPR_USERNAME&projectname=$COPR_PROJECT" | jq -r '.items[].name')
+          if [ -z "$packages" ]; then
+            echo "::error::No packages found for $COPR_USERNAME/$COPR_PROJECT"
+            exit 1
+          fi
+
+          failed=0
+          for package in $packages; do
+            latest=$(fetch "$api/build/list?ownername=$COPR_USERNAME&projectname=$COPR_PROJECT&packagename=$package&limit=1" | jq -c '.items[0] // empty')
+            if [ -z "$latest" ]; then
+              echo "$package: no builds"
+              continue
+            fi
+
+            id=$(printf '%s' "$latest" | jq -r '.id')
+            state=$(printf '%s' "$latest" | jq -r '.state')
+            version=$(printf '%s' "$latest" | jq -r '.source_package.version // "unknown"')
+            echo "$package $version: build $id is $state"
+
+            if [ "$state" = "failed" ]; then
+              echo "::error::COPR build $id for $package $version failed: $COPR_URL/coprs/build/$id"
+              failed=1
+            fi
+          done
+
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
