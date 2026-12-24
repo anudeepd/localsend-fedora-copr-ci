@@ -37,7 +37,7 @@
 %global __requires_exclude ^libjvm\\.so
 
 Name:           localsend
-Version:        1.18.2
+Version:        1.19.1
 Release:        %autorelease
 Summary:        An open source cross-platform alternative to AirDrop
 License:        Apache-2.0
