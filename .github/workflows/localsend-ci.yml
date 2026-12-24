@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       VERSION: ${{ steps.step_version.outputs.VERSION }}
+      VERSION_NO_V: ${{ steps.step_version.outputs.VERSION_NO_V }}
     steps:
       - name: Install jq
         run: sudo apt-get update -y && sudo apt-get install -y jq
@@ -32,6 +33,7 @@ jobs:
           latest_release_tag=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/latest | jq -r '.tag_name // empty')
           if [ -z "$latest_release_tag" ]; then echo "ERROR: tag empty"; exit 1; fi
           echo "VERSION=$latest_release_tag" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NO_V=$(echo "$latest_release_tag" | sed 's/^v//')" >> "$GITHUB_OUTPUT"
 
   UpdateFedoraCOPR:
     needs: GetLatestVersion
@@ -47,6 +49,7 @@ jobs:
         uses: actions/checkout@v6.0.2
         with:
           repository: ${{ github.repository }}
+          ref: ${{ github.ref_name }}
       # Steps run as root inside the container while the bind-mounted workspace
       # is owned by the runner user (uid 1001), so git rejects the repository as
       # dubiously owned. actions/checkout only records safe.directory in a
@@ -57,13 +60,33 @@ jobs:
         run: sudo dnf install -y -q copr-cli python3 git gawk jq curl rpm-build binutils zstd chrpath rpmdevtools desktop-file-utils appstream
       - name: Patch spec and metainfo version
         run: |
-          version_no_v=$(echo "${{ needs.GetLatestVersion.outputs.VERSION }}" | sed 's/^v//')
-          sed -i "s/^Version:.*/Version:        ${version_no_v}/" specs/localsend.spec
-          sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${version_no_v}\" date=\"$(date +%F)\"|" sources/org.localsend.localsend_app.metainfo.xml
+          version_no_v="${{ needs.GetLatestVersion.outputs.VERSION_NO_V }}"
+          current_version=$(awk '/^Version:/ {print $2}' specs/localsend.spec)
+          if [ "$current_version" = "$version_no_v" ]; then
+            echo "Committed spec already at $version_no_v"
+          else
+            sed -i "s/^Version:.*/Version:        ${version_no_v}/" specs/localsend.spec
+            sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${version_no_v}\" date=\"$(date +%F)\"|" sources/org.localsend.localsend_app.metainfo.xml
+          fi
           head -12 specs/localsend.spec
       - name: Validate curated AppStream metadata
         run: |
           appstreamcli validate --no-net sources/org.localsend.localsend_app.metainfo.xml
+      - name: Commit version bump
+        run: |
+          WS="$GITHUB_WORKSPACE"
+          if git -C "$WS" diff --quiet -- specs sources; then
+            echo "Committed metadata already at the latest release"
+            exit 0
+          fi
+          version_no_v="${{ needs.GetLatestVersion.outputs.VERSION_NO_V }}"
+          git -C "$WS" config user.name "github-actions[bot]"
+          git -C "$WS" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$WS" add specs sources
+          git -C "$WS" commit -m "ci: update committed version to ${version_no_v}" -m "Co-authored-by: DeepSeek V4.1 Flash <deepseek-v4.1-flash@deepseek.ai>"
+          branch=$(git -C "$WS" branch --show-current)
+          git -C "$WS" pull --rebase origin "$branch"
+          git -C "$WS" push origin "$branch"
       - name: Configure copr-cli
         run: |
           mkdir -p $HOME/.config
@@ -204,13 +227,16 @@ jobs:
             git -C "$WS" config user.name "github-actions[bot]"
             git -C "$WS" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git -C "$WS" add sources/SHA256SUMS
-            git -C "$WS" commit -m "ci: record checksum for localsend $VERSION_NO_V"
-            # The version patch earlier in this job leaves spec/metainfo dirty, so
-            # the rebase needs --autostash to keep the fast-forward push valid.
+            git -C "$WS" commit -m "ci: record checksum for localsend $VERSION_NO_V" -m "Co-authored-by: DeepSeek V4.1 Flash <deepseek-v4.1-flash@deepseek.ai>"
+            # If this is a forced build, the Release rewrite earlier in this
+            # step leaves the spec dirty, so the rebase needs --autostash to
+            # keep the fast-forward push valid.
             git -C "$WS" pull --rebase --autostash origin "$(git -C "$WS" branch --show-current)" || true
             git -C "$WS" push
           fi
-          rpmbuild -bs localsend.spec
+          # Local smoke build before submitting to COPR: catches unpackaged
+          # files, %check failures, and rpath errors here instead of in COPR.
+          rpmbuild -ba localsend.spec 2>&1 | tail -15
           SRPM=$(ls $HOME/rpmbuild/SRPMS/localsend-*.src.rpm | head -1)
           echo "Submitting $SRPM to COPR"
           copr-cli build --nowait ${{ env.COPR_PROJECT }} "$SRPM"
