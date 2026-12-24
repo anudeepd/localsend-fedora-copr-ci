@@ -11,6 +11,9 @@ on:
         default: false
 permissions:
   contents: write
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 env:
   COPR_PROJECT: localsend
   COPR_USERNAME: anudeepd
@@ -64,6 +67,8 @@ jobs:
           current_version=$(awk '/^Version:/ {print $2}' specs/localsend.spec)
           if [ "$current_version" = "$version_no_v" ]; then
             echo "Committed spec already at $version_no_v"
+          elif [ "$(printf '%s\n%s\n' "$current_version" "$version_no_v" | sort -V | tail -1)" != "$version_no_v" ]; then
+            echo "Committed spec $current_version is newer than upstream $version_no_v; not downgrading"
           else
             sed -i "s/^Version:.*/Version:        ${version_no_v}/" specs/localsend.spec
             sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${version_no_v}\" date=\"$(date +%F)\"|" sources/org.localsend.localsend_app.metainfo.xml
