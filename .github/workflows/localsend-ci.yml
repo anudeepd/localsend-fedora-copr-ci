@@ -183,6 +183,7 @@ jobs:
         env:
           VERSION: ${{ needs.GetLatestVersion.outputs.VERSION }}
         run: |
+          set -o pipefail
           rpmdev-setuptree
           VERSION_NO_V=$(echo "$VERSION" | sed 's/^v//')
           # Force builds get a unique Release so we never collide with an
