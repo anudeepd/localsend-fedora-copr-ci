@@ -35,6 +35,9 @@ jobs:
       - name: Patch spec and metainfo version
         run: |
           sed -i "s/^Version:.*/Version:        ${{ steps.step_version.outputs.VERSION_NO_V }}/" specs/localsend.spec
+          # Keep the top changelog entry coherent with the patched Version so
+          # rpmlint's incoherent-version-in-changelog check stays clean.
+          sed -i -E "0,/^(\* .* - )[0-9][0-9.]*-[0-9]+$/s//\1${{ steps.step_version.outputs.VERSION_NO_V }}-1/" specs/localsend.spec
           sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${{ steps.step_version.outputs.VERSION_NO_V }}\" date=\"$(date +%F)\"|" sources/org.localsend.localsend_app.metainfo.xml
           head -12 specs/localsend.spec
       - name: Validate curated AppStream metadata

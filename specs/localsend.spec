@@ -146,7 +146,7 @@ appstreamcli validate --no-net %{buildroot}%{_metainfodir}/org.localsend.localse
 # release), exactly as the earlier forced builds in these projects did.
 
 %changelog
-* Sat Sep 12 2026 Anudeep D <anudeepd2@gmail.com> - 1.18.2-2
+* Sat Sep 12 2026 Anudeep D <anudeepd2@gmail.com> - 1.19.1-1
 - Keep the payload matching upstream apart from the chrpath delta: unset
   Fedora's ELF-rewriting brp hooks (brp-strip, brp-strip-comment-note,
   brp-strip-lto, brp-strip-static-archive) which drop .comment from every
