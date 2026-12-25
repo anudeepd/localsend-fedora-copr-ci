@@ -36,7 +36,7 @@ jobs:
         run: |
           latest_release_tag=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/latest | jq -r '.tag_name // empty')
           if [ -z "$latest_release_tag" ]; then echo "ERROR: tag empty"; exit 1; fi
-          release_date=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/tags/$latest_release_tag" | jq -r '.created_at[0:10] // empty')
+          release_date=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/tags/$latest_release_tag" | jq -r '.published_at[0:10] // empty')
           if ! printf '%s\n' "$release_date" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
             echo "ERROR: upstream release date missing for $latest_release_tag"
             exit 1
