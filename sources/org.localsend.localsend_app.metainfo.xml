@@ -29,7 +29,7 @@
     <binary>localsend_app</binary>
   </provides>
   <releases>
-    <release version="1.19.1" date="2026-12-24"/>
+    <release version="1.19.1" date="2026-12-11"/>
   </releases>
   <content_rating type="oars-1.1"/>
   <screenshots>

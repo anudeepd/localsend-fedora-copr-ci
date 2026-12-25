@@ -27,6 +27,7 @@ jobs:
     outputs:
       VERSION: ${{ steps.step_version.outputs.VERSION }}
       VERSION_NO_V: ${{ steps.step_version.outputs.VERSION_NO_V }}
+      RELEASE_DATE: ${{ steps.step_version.outputs.RELEASE_DATE }}
     steps:
       - name: Install jq
         run: sudo apt-get update -y && sudo apt-get install -y jq
@@ -35,8 +36,14 @@ jobs:
         run: |
           latest_release_tag=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/latest | jq -r '.tag_name // empty')
           if [ -z "$latest_release_tag" ]; then echo "ERROR: tag empty"; exit 1; fi
+          release_date=$(curl -fsSL -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO_DEV/$REPO_NAME/releases/tags/$latest_release_tag" | jq -r '.created_at[0:10] // empty')
+          if ! printf '%s\n' "$release_date" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "ERROR: upstream release date missing for $latest_release_tag"
+            exit 1
+          fi
           echo "VERSION=$latest_release_tag" >> "$GITHUB_OUTPUT"
           echo "VERSION_NO_V=$(echo "$latest_release_tag" | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+          echo "RELEASE_DATE=$release_date" >> "$GITHUB_OUTPUT"
 
   UpdateFedoraCOPR:
     needs: GetLatestVersion
@@ -62,6 +69,8 @@ jobs:
       - name: Install dependencies
         run: sudo dnf install -y -q copr-cli python3 git gawk jq curl rpm-build binutils zstd chrpath rpmdevtools desktop-file-utils appstream
       - name: Patch spec and metainfo version
+        env:
+          RELEASE_DATE: ${{ needs.GetLatestVersion.outputs.RELEASE_DATE }}
         run: |
           version_no_v="${{ needs.GetLatestVersion.outputs.VERSION_NO_V }}"
           current_version=$(awk '/^Version:/ {print $2}' specs/localsend.spec)
@@ -69,9 +78,10 @@ jobs:
             echo "Committed spec already at $version_no_v"
           elif [ "$(printf '%s\n%s\n' "$current_version" "$version_no_v" | sort -V | tail -1)" != "$version_no_v" ]; then
             echo "Committed spec $current_version is newer than upstream $version_no_v; not downgrading"
+            echo "SPEC_VERSION_NEWER=true" >> "$GITHUB_ENV"
           else
             sed -i "s/^Version:.*/Version:        ${version_no_v}/" specs/localsend.spec
-            sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${version_no_v}\" date=\"$(date +%F)\"|" sources/org.localsend.localsend_app.metainfo.xml
+            sed -i "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"${version_no_v}\" date=\"${RELEASE_DATE}\"|" sources/org.localsend.localsend_app.metainfo.xml
           fi
           head -12 specs/localsend.spec
       - name: Validate curated AppStream metadata
@@ -104,6 +114,7 @@ jobs:
           EOF
       - name: Decide whether to build
         id: step_decide
+        if: env.SPEC_VERSION_NEWER != 'true'
         run: |
           # COPR API is flaky over TLS (curl rc=56 "unexpected eof" seen on
           # GitHub runners); retry with linear backoff instead of failing the
@@ -184,7 +195,7 @@ jobs:
             fi
           fi
       - name: Build SRPM and submit to COPR
-        if: env.START_BUILD == 'true'
+        if: env.START_BUILD == 'true' && env.SPEC_VERSION_NEWER != 'true'
         env:
           VERSION: ${{ needs.GetLatestVersion.outputs.VERSION }}
         run: |
